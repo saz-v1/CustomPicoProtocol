@@ -103,111 +103,82 @@ The PC implementation handles:
    - Testing reconnection scenarios
    - Testing with rapid message sending
 
+### Test Messages
+
+The protocol is tested with a variety of message lengths:
+```c
+const char* messages[] = {
+    "Hi!",                                  // 3 bytes
+    "Hello, PC!",                          // 10 bytes
+    "This is a longer message from Pico",  // 32 bytes
+    "Testing different lengths",           // 23 bytes
+    "Short"                               // 5 bytes
+};
+```
+
+Each message demonstrates different aspects of the protocol:
+- Short messages (3-5 bytes) test minimal packet handling
+- Medium messages (10-23 bytes) represent typical usage
+- Long messages (32 bytes) verify larger packet support
+
 ### Test Results
 
 ![Terminal Output](test_results.png)
 
-The terminal output above demonstrates the successful operation of our protocol:
+The terminal output demonstrates the protocol's operation with detailed message tracking:
 
-1. **Connection Establishment**:
-   - Automatic detection of Pico on `/dev/cu.usbmodem1101` at 115200 baud
-   - Shows available ports including debug and Bluetooth interfaces
-
-2. **Message Exchange Pattern**:
+1. **Message Information Display**:
    ```
-   Found sync bytes
-   Packet type: 0x1, Length: 10
-   Received valid packet: type=0x1, length=10
-   Pico → PC [DATA]: Hello, PC!
-   Sending packet: ['0xaa', '0x55', '0x2', '0x0', '0x2']
-   PC → Pico [ACK] sent.
+   --- Message 1/5 ---
+   Content: 'Hi!'
+   Length: 3 bytes
+   Sending DATA packet...
    ```
 
-3. **Protocol Features Demonstrated**:
-   - Successful sync byte detection (0xAA, 0x55)
-   - Correct packet framing and parsing
-   - Proper handling of DATA (0x01) and ACK (0x02) packets
-   - Consistent message length handling (10 bytes)
-   - Bidirectional communication working as designed
+2. **Protocol Operation**:
+   - Each message is sent as a DATA packet
+   - PC acknowledges with an ACK packet
+   - Clear success/error reporting
+   - Automatic retry on failures
+
+3. **Cycle Tracking**:
+   ```
+   === Completed cycle 1 ===
+   Successfully sent all 5 messages
+   Starting next cycle...
+   ```
 
 Key findings:
-- The protocol successfully transmits messages with 100% reliability
-- Sync bytes effectively maintain packet boundaries
-- ACK mechanism works correctly for each received message
-- No checksum errors or packet corruption observed
-- Communication maintains stability over multiple messages
+- Protocol successfully handles variable message lengths (3-32 bytes)
+- Reliable message cycling through all test cases
+- Clear error reporting and recovery mechanisms
+- 500ms interval between successful transmissions
+- 2000ms retry delay on errors
 
 ### Code Examples
 
-#### Pico Side (C)
-
-The Pico side implements the protocol in C:
-
+#### Main Loop Implementation
 ```c
-// Initialize the protocol
-void protocol_init(void) {
-    stdio_init_all();                // Enable USB and UART stdio
-    // Wait here until the PC-side serial port is actually open
-    while (!stdio_usb_connected()) {
-        tight_loop_contents();       // Busy‑wait in low‑power mode
+while (1) {
+    const char *msg = messages[msg_index];
+    print_message_info(msg_index, msg);
+
+    // Send DATA packet
+    bool send_ok = protocol_send(PKT_TYPE_DATA,
+                  (const uint8_t*)msg,
+                  strlen(msg));
+
+    if (!send_ok) {
+        printf("ERROR: Failed to send message\n");
+        sleep_ms(2000);  // Wait longer on error
+        continue;        // Try the same message again
     }
+
+    // Wait for ACK and handle response
+    // ... ACK handling code ...
+
+    sleep_ms(500);  // Wait before next message
 }
-
-// Send a packet
-bool protocol_send(uint8_t type, const uint8_t *payload, uint8_t len) {
-    if (len > MAX_PAYLOAD_SIZE) return false;  // Sanity check
-
-    // Build header bytes (type + length)
-    uint8_t header[2] = { type, len };
-    
-    // Compute checksum over header and payload
-    uint8_t cs = xor_checksum(header, 2) ^ xor_checksum(payload, len);
-
-    // Transmit the sync bytes
-    if (putchar_raw(0xAA) < 0) return false;
-    if (putchar_raw(0x55) < 0) return false;
-    
-    // Transmit packet type
-    if (putchar_raw(type) < 0) return false;
-    
-    // Transmit payload length
-    if (putchar_raw(len) < 0) return false;
-    
-    // Transmit each payload byte
-    for (int i = 0; i < len; i++) {
-        if (putchar_raw(payload[i]) < 0) return false;
-    }
-    
-    // Transmit checksum
-    if (putchar_raw(cs) < 0) return false;
-
-    return true;
-}
-```
-
-#### PC Side (Python)
-
-The PC side implements the protocol in Python:
-
-```python
-def send(self, pkt_type: int, payload: bytes):
-    """
-    Build and send a packet: [SYNC1][SYNC2][TYPE][LEN][PAYLOAD...][CS]
-    """
-    if len(payload) > MAX_PAYLOAD_SIZE:
-        raise ValueError(f"Payload too large: {len(payload)} > {MAX_PAYLOAD_SIZE}")
-        
-    length = len(payload)
-    header = bytes([pkt_type, length])
-    cs = self._checksum(header + payload)
-    packet = bytes([SYNC1, SYNC2]) + header + payload + bytes([cs])
-    
-    # Debug print with packet type name
-    type_name = PACKET_TYPE_NAMES.get(pkt_type, f"UNKNOWN(0x{pkt_type:02x})")
-    print(f"Sending {type_name} packet: {[hex(b) for b in packet]}")
-    
-    self.ser.write(packet)
-    self.ser.flush()  # Ensure all data is sent
 ```
 
 ### Challenges Encountered

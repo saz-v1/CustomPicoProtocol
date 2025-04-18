@@ -4,78 +4,77 @@
 #include "pico/stdlib.h"
 
 // Array of test messages to demonstrate different message lengths
-// These messages will be sent in sequence, cycling back to the start
 const char* messages[] = {
-    "Hi!",                    // Short message
-    "Hello, PC!",            // Medium message
-    "This is a longer message from Pico",  // Long message
-    "Testing different lengths",  // Another medium message
-    "Short"                  // Back to a short message
+    "Hi!",                                  // 3 bytes
+    "Hello, PC!",                          // 10 bytes
+    "This is a longer message from Pico",  // 32 bytes
+    "Testing different lengths",           // 23 bytes
+    "Short"                               // 5 bytes
 };
 #define NUM_MESSAGES (sizeof(messages) / sizeof(messages[0]))
 
+// Function to print message details
+void print_message_info(int index, const char* msg) {
+    printf("\n--- Message %d/%d ---\n", index + 1, (int)NUM_MESSAGES);
+    printf("Content: '%s'\n", msg);
+    printf("Length: %d bytes\n", (int)strlen(msg));
+}
+
 int main() {
     // Initialize the USB serial protocol
-    // This sets up stdio over USB (CDC) and blocks until the host PC
-    // opens the USB port, ensuring we're ready to communicate
     protocol_init();
-    printf("Protocol initialized\n");
+    printf("\nProtocol initialized - Starting message cycle test\n");
+    printf("Will cycle through %d different messages\n", (int)NUM_MESSAGES);
 
     int msg_index = 0;  // Keep track of which message to send next
+    int cycle_count = 0; // Keep track of how many complete cycles we've done
 
     while (1) {  // Main communication loop
         // Get the next message to send from our array
         const char *msg = messages[msg_index];
-        printf("Sending message %d: %s\n", msg_index + 1, msg);
+        print_message_info(msg_index, msg);
 
         // Send a DATA packet containing our message
-        // PKT_TYPE_DATA (0x01) indicates this is a data packet
-        // The protocol layer will:
-        // 1. Add the packet header (START_BYTE, length, type)
-        // 2. Calculate and append the checksum
-        // 3. Send the complete packet over USB
+        printf("Sending DATA packet...\n");
         bool send_ok = protocol_send(PKT_TYPE_DATA,
-                      (const uint8_t*)msg,          // pointer to payload bytes
-                      strlen(msg));                 // payload length
+                      (const uint8_t*)msg,
+                      strlen(msg));
 
         if (!send_ok) {
-            printf("Failed to send message\n");
-        } else {
-            printf("Message sent successfully\n");
+            printf("ERROR: Failed to send message\n");
+            sleep_ms(2000);  // Wait longer on error
+            continue;        // Try the same message again
         }
 
         // Prepare variables to receive the ACK packet
-        uint8_t type;          // will hold packet type (should be PKT_TYPE_ACK)
-        uint8_t buf[128];      // buffer for incoming payload (not used for ACK)
-        uint8_t len;           // will hold length of incoming payload
+        uint8_t type;
+        uint8_t buf[128];
+        uint8_t len;
 
-        // Wait for a packet and verify it's an ACK
-        // The protocol_receive function:
-        // 1. Waits for a START_BYTE
-        // 2. Reads the packet length and type
-        // 3. Reads the payload
-        // 4. Verifies the checksum
+        // Wait for ACK with timeout
         printf("Waiting for ACK...\n");
-        if (protocol_receive(&type, buf, &len)  // receive and checksum-verify
-            && type == PKT_TYPE_ACK) {         // check packet type
-            // If we got a valid ACK, the PC successfully received our message
-            printf("Received ACK from PC!\n");
+        if (protocol_receive(&type, buf, &len) && type == PKT_TYPE_ACK) {
+            printf("SUCCESS: Received ACK from PC\n");
+            
+            // Move to next message
+            msg_index = (msg_index + 1) % NUM_MESSAGES;
+            
+            // If we've completed a cycle, print a summary
+            if (msg_index == 0) {
+                cycle_count++;
+                printf("\n=== Completed cycle %d ===\n", cycle_count);
+                printf("Successfully sent all %d messages\n", (int)NUM_MESSAGES);
+                printf("Starting next cycle...\n\n");
+            }
         } else {
-            // If we didn't get an ACK, something went wrong
-            // This could be due to:
-            // - Transmission error
-            // - PC not running the Python script
-            // - USB connection issues
-            printf("Failed to get ACK\n");
+            printf("ERROR: Failed to get ACK\n");
+            sleep_ms(2000);  // Wait longer on error
+            continue;        // Try the same message again
         }
 
-        // Move to next message, wrapping around to the start if needed
-        msg_index = (msg_index + 1) % NUM_MESSAGES;
-
-        // Wait a second before sending the next message
-        // This gives time for the USB buffers to clear
-        // and makes the output easier to read
-        sleep_ms(1000);
+        // Wait before sending next message
+        // Shorter delay for better demonstration
+        sleep_ms(500);
     }
 
     return 0;
