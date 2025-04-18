@@ -157,7 +157,43 @@ Key findings:
 
 ### Code Examples
 
-#### Main Loop Implementation
+#### Protocol Implementation (C)
+```c
+// Initialize the protocol
+void protocol_init(void) {
+    stdio_init_all();                // Enable USB and UART stdio
+    while (!stdio_usb_connected()) {
+        tight_loop_contents();       // Busy‑wait in low‑power mode
+    }
+}
+
+// Send a packet
+bool protocol_send(uint8_t type, const uint8_t *payload, uint8_t len) {
+    if (len > MAX_PAYLOAD_SIZE) return false;
+
+    // Build header bytes (type + length)
+    uint8_t header[2] = { type, len };
+    uint8_t cs = xor_checksum(header, 2) ^ xor_checksum(payload, len);
+
+    // Transmit the packet
+    if (putchar_raw(0xAA) < 0) return false;  // SYNC1
+    if (putchar_raw(0x55) < 0) return false;  // SYNC2
+    if (putchar_raw(type) < 0) return false;  // TYPE
+    if (putchar_raw(len) < 0) return false;   // LENGTH
+    
+    // Payload
+    for (int i = 0; i < len; i++) {
+        if (putchar_raw(payload[i]) < 0) return false;
+    }
+    
+    // Checksum
+    if (putchar_raw(cs) < 0) return false;
+
+    return true;
+}
+```
+
+#### Main Test Loop
 ```c
 while (1) {
     const char *msg = messages[msg_index];
@@ -175,10 +211,30 @@ while (1) {
     }
 
     // Wait for ACK and handle response
-    // ... ACK handling code ...
+    if (protocol_receive(&type, buf, &len) && type == PKT_TYPE_ACK) {
+        printf("SUCCESS: Received ACK from PC\n");
+        msg_index = (msg_index + 1) % NUM_MESSAGES;
+    }
 
     sleep_ms(500);  // Wait before next message
 }
+```
+
+#### Python Implementation
+```python
+def send(self, pkt_type: int, payload: bytes):
+    """Build and send a packet: [SYNC1][SYNC2][TYPE][LEN][PAYLOAD...][CS]"""
+    if len(payload) > MAX_PAYLOAD_SIZE:
+        raise ValueError(f"Payload too large: {len(payload)} > {MAX_PAYLOAD_SIZE}")
+        
+    length = len(payload)
+    header = bytes([pkt_type, length])
+    cs = self._checksum(header + payload)
+    packet = bytes([SYNC1, SYNC2]) + header + payload + bytes([cs])
+    
+    print(f"Sending {PACKET_TYPE_NAMES.get(pkt_type, 'UNKNOWN')} packet")
+    self.ser.write(packet)
+    self.ser.flush()
 ```
 
 ### Challenges Encountered
