@@ -18,28 +18,29 @@ The protocol is designed to:
 
 Each packet in the protocol consists of:
 
-1. **Header (3 bytes)**:
-   - **START_BYTE (1 byte)**: Marks the beginning of a packet (0xAA)
-   - **LENGTH (1 byte)**: Indicates the length of the payload
+1. **Header (4 bytes)**:
+   - **SYNC_BYTES (2 bytes)**: Marks the beginning of a packet (0xAA, 0x55)
    - **TYPE (1 byte)**: Specifies the packet type
+   - **LENGTH (1 byte)**: Indicates the length of the payload
 
 2. **Payload (variable length)**:
    - Contains the actual message data
+   - Maximum payload size is 128 bytes
 
 3. **Checksum (1 byte)**:
-   - Simple XOR of all previous bytes in the packet
+   - XOR of all previous bytes in the packet (header and payload)
    - Used to detect transmission errors
 
 ### Packet Types
 
 - **PKT_TYPE_DATA (0x01)**: Contains actual message data
-- **PKT_TYPE_ACK (0x02)**: Acknowledgement packet
+- **PKT_TYPE_ACK (0x02)**: Acknowledgement packet (empty payload)
 
 ### Communication Flow
 
-1. Pico sends a DATA packet
+1. Pico sends a DATA packet with a message payload
 2. PC receives and validates the packet
-3. PC automatically sends an ACK packet
+3. PC automatically sends an empty ACK packet
 4. Pico waits for ACK before sending the next message
 
 ## Implementation
@@ -57,23 +58,26 @@ USB serial communication was chosen for the following reasons:
 The Pico implementation provides a simple API for sending and receiving packets:
 
 ```c
-// Initialize the USB serial protocol
+// Initialize the USB serial protocol and wait for host connection
 void protocol_init(void);
 
 // Send a packet with the specified type and payload
-bool protocol_send(uint8_t type, const uint8_t* payload, uint8_t length);
+// Returns true if all bytes sent successfully
+bool protocol_send(uint8_t type, const uint8_t* payload, uint8_t len);
 
-// Receive a packet and validate it
-bool protocol_receive(uint8_t* type, uint8_t* payload, uint8_t* length);
+// Block until a full packet arrives
+// Returns true if packet received and checksum matches
+bool protocol_receive(uint8_t* out_type, uint8_t* buf, uint8_t* out_len);
 ```
 
 ### Python Implementation (PC)
 
 The PC implementation handles:
-- Automatic detection of the Pico's USB port
-- Receiving and validating packets
-- Sending acknowledgments
-- Error handling and recovery
+- Automatic detection of the Pico's USB port based on device description
+- Receiving and validating packets with detailed error reporting
+- Sending empty acknowledgments for DATA packets
+- Error handling and recovery with timeout mechanisms
+- Debug output showing packet types and contents
 
 ## Testing Methodology
 
