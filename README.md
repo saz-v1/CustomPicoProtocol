@@ -86,39 +86,124 @@ The PC implementation handles:
 1. **Basic Communication**:
    - Sending and receiving simple messages
    - Verifying correct message content
+   - Testing with different message lengths
 
 2. **Variable Message Lengths**:
    - Testing with messages of different lengths
    - Ensuring proper handling of short and long messages
+   - Testing with messages at the maximum payload size (128 bytes)
 
 3. **Error Handling**:
    - Testing behavior when transmission errors occur
    - Verifying checksum validation
+   - Testing with corrupted packets
 
 4. **Reliability**:
    - Long-running tests to ensure stable communication
    - Testing reconnection scenarios
+   - Testing with rapid message sending
 
 ### Test Results
 
+![Test Results](test_results.png)
+
+-
+
+Key findings:
 - The protocol successfully transmits messages of various lengths
 - Checksum validation correctly detects transmission errors
 - ACK mechanism ensures reliable delivery
 - Automatic port detection simplifies setup
+
+### Code Examples
+
+#### Pico Side (C)
+
+The Pico side implements the protocol in C:
+
+```c
+// Initialize the protocol
+void protocol_init(void) {
+    stdio_init_all();                // Enable USB and UART stdio
+    // Wait here until the PC-side serial port is actually open
+    while (!stdio_usb_connected()) {
+        tight_loop_contents();       // Busy‑wait in low‑power mode
+    }
+}
+
+// Send a packet
+bool protocol_send(uint8_t type, const uint8_t *payload, uint8_t len) {
+    if (len > MAX_PAYLOAD_SIZE) return false;  // Sanity check
+
+    // Build header bytes (type + length)
+    uint8_t header[2] = { type, len };
+    
+    // Compute checksum over header and payload
+    uint8_t cs = xor_checksum(header, 2) ^ xor_checksum(payload, len);
+
+    // Transmit the sync bytes
+    if (putchar_raw(0xAA) < 0) return false;
+    if (putchar_raw(0x55) < 0) return false;
+    
+    // Transmit packet type
+    if (putchar_raw(type) < 0) return false;
+    
+    // Transmit payload length
+    if (putchar_raw(len) < 0) return false;
+    
+    // Transmit each payload byte
+    for (int i = 0; i < len; i++) {
+        if (putchar_raw(payload[i]) < 0) return false;
+    }
+    
+    // Transmit checksum
+    if (putchar_raw(cs) < 0) return false;
+
+    return true;
+}
+```
+
+#### PC Side (Python)
+
+The PC side implements the protocol in Python:
+
+```python
+def send(self, pkt_type: int, payload: bytes):
+    """
+    Build and send a packet: [SYNC1][SYNC2][TYPE][LEN][PAYLOAD...][CS]
+    """
+    if len(payload) > MAX_PAYLOAD_SIZE:
+        raise ValueError(f"Payload too large: {len(payload)} > {MAX_PAYLOAD_SIZE}")
+        
+    length = len(payload)
+    header = bytes([pkt_type, length])
+    cs = self._checksum(header + payload)
+    packet = bytes([SYNC1, SYNC2]) + header + payload + bytes([cs])
+    
+    # Debug print with packet type name
+    type_name = PACKET_TYPE_NAMES.get(pkt_type, f"UNKNOWN(0x{pkt_type:02x})")
+    print(f"Sending {type_name} packet: {[hex(b) for b in packet]}")
+    
+    self.ser.write(packet)
+    self.ser.flush()  # Ensure all data is sent
+```
 
 ### Challenges Encountered
 
 1. **USB Port Detection**:
    - Challenge: Identifying the correct USB port for the Pico
    - Solution: Implemented automatic detection based on device description
+   - Code: Used `serial.tools.list_ports.comports()` to find the Pico
 
 2. **Synchronization**:
    - Challenge: Ensuring proper timing between sending and receiving
    - Solution: Implemented a simple request-acknowledgment flow
+   - Code: Added sync bytes (0xAA, 0x55) to mark packet boundaries
 
 3. **Error Recovery**:
    - Challenge: Handling transmission errors gracefully
    - Solution: Added checksum validation and error reporting
+   - Code: Implemented XOR checksum over header and payload
 
 ## Usage Guide
 
