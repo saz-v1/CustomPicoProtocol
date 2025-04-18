@@ -125,8 +125,21 @@ The PC implementation handles:
 ### Setting Up the Pico
 
 1. Connect the Raspberry Pi Pico to your PC via USB
-2. Upload the compiled firmware to the Pico
-3. The Pico will automatically start sending messages
+2. Build the project:
+   ```
+   mkdir build
+   cd build
+   cmake ..
+   make
+   ```
+3. Upload the firmware to the Pico:
+   - Hold the BOOTSEL button on the Pico
+   - While holding BOOTSEL, connect the Pico to your PC via USB
+   - Release the BOOTSEL button
+   - The Pico will appear as a USB mass storage device
+   - Copy the `cap_worksheet2.uf2` file from the build directory to the Pico
+   - The Pico will automatically restart and run the firmware
+4. The Pico will automatically start sending messages
 
 ### Running the Python Script
 
