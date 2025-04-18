@@ -133,7 +133,7 @@ The PC implementation handles:
 
 2. Run the Python script:
    ```
-   python pico_comm.py
+   python3 pc_side/pc_comm.py
    ```
 
 3. The script will automatically detect the Pico and start receiving messages
