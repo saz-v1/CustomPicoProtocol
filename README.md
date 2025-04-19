@@ -127,26 +127,11 @@ Each message demonstrates different aspects of the protocol:
 
 The terminal output demonstrates the protocol's operation with detailed message tracking:
 
-1. **Message Information Display**:
-   ```
-   --- Message 1/5 ---
-   Content: 'Hi!'
-   Length: 3 bytes
-   Sending DATA packet...
-   ```
-
-2. **Protocol Operation**:
-   - Each message is sent as a DATA packet
-   - PC acknowledges with an ACK packet
-   - Clear success/error reporting
-   - Automatic retry on failures
-
-3. **Cycle Tracking**:
-   ```
-   === Completed cycle 1 ===
-   Successfully sent all 5 messages
-   Starting next cycle...
-   ```
+**Protocol Operation**:
+- Each message is sent as a DATA packet
+- PC acknowledges with an ACK packet
+- Clear success/error reporting
+- Automatic retry on failures
 
 Key findings:
 - Protocol successfully handles variable message lengths (3-32 bytes)
