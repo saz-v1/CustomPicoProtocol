@@ -277,9 +277,3 @@ def send(self, pkt_type: int, payload: bytes):
 ## Conclusion
 
 This custom communication protocol provides a reliable and efficient means of communication between a Raspberry Pi Pico and a PC. The implementation demonstrates key concepts in protocol design, including packet structure, error checking, and reliable transmission.
-
-## Future Improvements
-
-Potential enhancements for the protocol include:
-- Retry mechanism for failed transmissions
-- Support for different packet types
