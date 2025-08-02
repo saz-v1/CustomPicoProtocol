@@ -1,4 +1,4 @@
-# Worksheet 2 - Custom Communication Protocol for Raspberry Pi Pico
+Custom Communication Protocol for Raspberry Pi Pico
 
 ## Project Overview
 
